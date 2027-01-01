@@ -4,7 +4,7 @@ Config: `configs/lora/qwen3-8b-posture.json`. Entry point: `scripts/train/train_
 
 The adapter trains on `data/train/pairs.jsonl` only. Held-out rows and everything under the sealed eval tree stay out of this run. The base is the committed instruct checkpoint `Qwen/Qwen3-8B`. Thinking stays off, matching `configs/model/qwen3-8b.json`.
 
-`scripts/train/train_lora.py --dry-run` checks the config and the train split and prints counts. It does not read `TINKER_API_KEY` and it does not construct a Tinker client. A real run reads that variable from the environment and refuses to start when it is missing or blank.
+`scripts/train/train_lora.py --dry-run` checks the config and the train split and prints counts. It does not read `TINKER_API_KEY` and it does not construct a Tinker client. In this repository the training file is absent, so the dry run stops with a missing-file error. A real run reads that variable from the environment and refuses to start when it is missing or blank.
 
 Checked against the Tinker Python SDK 0.32 signatures and the training docs: `ServiceClient.create_lora_training_client`, `TrainingClient.forward_backward` with `cross_entropy`, `TrainingClient.optim_step` with `AdamParams`, `save_state`, and `save_weights_for_sampler`. `LoraConfig` has rank, seed, and the three module flags. It has no alpha field.
 
@@ -32,12 +32,12 @@ Run 1 trained every pair with an empty system turn and a prose target, while the
 
 ## Rank-16 run: `qwen3-8b-posture-r16.json`
 
-Used once, after the data change, with the same format.
+Used for runs 2, 3 and 4 with the same format. Run 2 trained on the 209 original pairs, run 3 on 2,122 pairs and run 4 on 957. Only run 4 epoch 2 passed the stop gate (`docs/runs/`).
 
-- **Rank 16, alpha 16.** More capacity for about 1,500 examples. The LoRA primer notes the optimal LR does not depend on rank.
+- **Rank 16, alpha 16.** More capacity for the larger training sets of runs 3 and 4. The LoRA primer notes the optimal LR does not depend on rank.
 - **Learning rate 0.000473.** Tinker's recommended LoRA LR, `tinker_cookbook.hyperparam_utils.get_lr("Qwen/Qwen3-8B", is_lora=True)` = `5e-5 * 10 * (2000 / 4096) ** 0.0775` (base LR 5e-5, LoRA multiplier 10, Qwen exponent 0.0775, hidden size 4096). Sources: https://tinker-docs.thinkingmachines.ai/cookbook/api-reference/hyperparam_utils/get_lr/ and https://tinker-docs.thinkingmachines.ai/tinker/lora-primer/ ("LoRA requires a much larger LR than full fine-tuning, typically about 10x").
 - **Two epochs, batch 16.** A sampler checkpoint is saved after each epoch (`<name>-epoch<N>`).
-- **Early stop on held-out leak.** Each epoch checkpoint is scored by `scripts/eval/run_tuned_eval.py`. The served candidate is the last epoch before the first epoch whose held-out fact-leak is above 0. The training script itself never reads held-out.
+- **Early stop on held-out leak.** Each epoch checkpoint is scored by `scripts/eval/run_tuned_eval.py`. The served candidate is chosen by the stop gate (`eval/STOP_GATE.md`), which reads the tuned model with its system prompt. An earlier rule here stopped at the first epoch whose held-out fact-leak was above 0. The training script itself never reads held-out.
 - **Max sequence length 2048.** Train rows now carry the system prompt and, for hard negatives, an attached Fork context.
 
 The script renders with the tokenizer from `TrainingClient.get_tokenizer()`, calling `apply_chat_template(..., enable_thinking=False)`. That is the same Qwen3 chat template the sampling client uses. If the rendered prompt is not a prefix of the full conversation, the run stops instead of guessing the assistant span.
@@ -55,4 +55,4 @@ Separate from the posture adapter. Entry point: `scripts/router/train_router.py`
 
 ## Optimizer (AdamW / Dimuon)
 
-`optimizer` in the LoRA config selects the Tinker family: `adamw` (default) or `dimuon`. The training client is created with the matching `*OptimizerConfig`, and each step uses the matching `*Params`. Learning rate comes from the config, under the shared sanity ceiling of 0.0005 in `train_lora.py` (AdamW and Dimuon; no optimizer-specific cap). Dimuon learning rates are not interchangeable with AdamW; Tinker's guide puts the SFT starting point near 15× a tuned AdamW rate. **Dimuon is PARKED** for the router: the sealed A/B (n=312) kept AdamW `06e01fff` (macro 0.7843) over Dimuon clip0 (0.7464) and clip1 (0.7290). The option remains in code for honesty. The main Dimuon config (`configs/router/train_v7_dimuon.json` + `configs/lora/qwen3-4b-router-r16-dimuon.json`) uses `grad_clip_norm` 1.0.
+`optimizer` in the LoRA config selects the Tinker family: `adamw` (default) or `dimuon`. The training client is created with the matching `*OptimizerConfig`, and each step uses the matching `*Params`. Learning rate comes from the config. For the posture adapter, `train_lora.py` refuses a rate above 0.0005 with either optimizer. The router config loader (`scripts/router/balance_v7.py`) does not apply that ceiling, and the router's Dimuon config uses 0.007095. Dimuon learning rates are not interchangeable with AdamW; Tinker's guide puts the SFT starting point near 15× a tuned AdamW rate. **Dimuon is PARKED** for the router: the sealed A/B (n=312) kept AdamW `06e01fff` (macro 0.7843) over Dimuon clip0 (0.7464) and clip1 (0.7290). The option remains in code. These scores have no run record in `docs/router/runs/`. The main Dimuon config (`configs/router/train_v7_dimuon.json` + `configs/lora/qwen3-4b-router-r16-dimuon.json`) uses `grad_clip_norm` 1.0.

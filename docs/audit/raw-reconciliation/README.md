@@ -1,6 +1,6 @@
 # Raw-line reconciliation
 
-`scripts/data/reconcile_raw.py` traces every JSONL line in `data/raw/slm-datasets.zip` to exactly one destination: train, held_out, regression (sealed eval), retrieval, or dropped with a reason. Raw records carry no id field, so a line is identified by `member:line` and its content hash. `raw_lines.jsonl` is the full table (no item text). `summary.json` has the counts. `tests/data/test_reconcile_raw.py` fails CI if a line is missing or the table is stale.
+`scripts/data/reconcile_raw.py` traces every JSONL line in `data/raw/slm-datasets.zip` to exactly one destination: train, held_out, regression (sealed eval), retrieval, or dropped with a reason. Raw records carry no id field, so a line is identified by `member:line` and its content hash. `raw_lines.jsonl` is the full table (no item text); it is not in this repository, and neither is the archive. `summary.json` has the counts. `tests/data/test_reconcile_raw.py` fails CI if a line is missing or the table is stale.
 
 796 JSONL lines: train 209, held_out 65, regression 61, retrieval 329 (5 fact-bearing pairs, 316 rate rows, 8 clause rows), dropped 132. The 76 YAML/JSON/TXT members are retrieval inputs or notes. Nothing is missing.
 
@@ -34,5 +34,5 @@
 
 ## Rows that do not come from the archive
 
-`summary.json` `non_raw_rows` counts train and held-out rows built outside the archive: the owner's confirmed temporary-works pairs (`data/sources/temporary-works/`, 24 train, 4 held-out) and the phase-1 augmentation in train (1864 user-turn paraphrases, 25 hard negatives). They are traced to their parents by `scripts/gates/augment.py`, not by this table.
+`summary.json` `non_raw_rows` counts train and held-out rows built outside the archive: the owner's confirmed temporary-works pairs (`data/sources/temporary-works/`, 24 train, 4 held-out) and the phase-1 augmentation in train (699 user-turn paraphrases, 25 hard negatives). They are traced to their parents by `scripts/gates/augment.py`, not by this table.
 
